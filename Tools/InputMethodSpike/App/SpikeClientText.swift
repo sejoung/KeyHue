@@ -69,13 +69,13 @@ enum SelectedInputSource {
 }
 
 /// Tells the utility that a client session reached this server (ADR 0062). Only
-/// the mode ID is sent: no client, document or key information.
+/// the mode ID and whether a key reached the server are sent.
 enum SessionAcknowledgementPoster {
-    static func post(_ modeID: String?) {
+    static func post(_ modeID: String?, keyDelivered: Bool = false) {
         guard let modeID else { return }
         DistributedNotificationCenter.default().postNotificationName(
             Notification.Name(InputMethodIntegration.sessionAcknowledgement), object: modeID,
-            userInfo: nil, deliverImmediately: true)
+            userInfo: keyDelivered ? [InputMethodIntegration.keyDelivered: true] : nil, deliverImmediately: true)
     }
 
     /// A selection between this server's modes reached a session without a mode callback.

@@ -28,7 +28,7 @@ private final class RepairHarness {
                 if self.restoresSuccessfully { self.sourceID = id }
                 return self.restoresSuccessfully
             })
-        repair.onRepairStarted = { [unowned self] in self.started += 1 }
+        repair.onRepairStarted = { [unowned self] _ in self.started += 1 }
         repair.onFinished = { [unowned self] in self.outcomes.append($0) }
         return repair
     }()
@@ -47,6 +47,107 @@ private final class RepairHarness {
 @MainActor
 @Suite("Input method session repair")
 struct InputMethodSessionRepairTests {
+    @Test func returningWithHangulAlreadySelectedChecksForAMissingSession() {
+        let h = RepairHarness()
+        h.repair.appActivated(watchHangulIn: h.context)
+        h.scheduler.advance(by: 0.36) // Ghostty activation at 269 ms plus the delayed reply
+        #expect(h.presses == 0)
+        h.scheduler.advance(by: 0.2)
+        #expect(h.presses == 2)
+        h.repair.acknowledged(modeID: InputMethodIntegration.hangulID)
+        h.scheduler.advance(by: 1)
+        #expect(h.outcomes == [.repaired])
+    }
+
+    @Test(arguments: [true, false])
+    func firstKeyDeliveryCanArriveOnEitherSideOfTheTap(_ replyFirst: Bool) {
+        let h = RepairHarness()
+        h.repair.appActivated(watchHangulIn: h.context)
+        h.scheduler.advance(by: 0.35)
+        h.repair.acknowledged(modeID: InputMethodIntegration.hangulID)
+        if !replyFirst { h.repair.interaction(isLetter: true) }
+        h.repair.acknowledged(modeID: InputMethodIntegration.hangulID, keyDelivered: true)
+        h.repair.interaction(isLetter: true)
+        h.scheduler.advance(by: 1)
+        #expect(h.presses == 0)
+    }
+
+    @Test(arguments: [true, false])
+    func modeCallbacksDoNotConfirmDeliveryOfTheFirstLetter(_ alreadyHangul: Bool) {
+        let h = RepairHarness()
+        if !alreadyHangul { h.sourceID = InputMethodIntegration.latinID }
+        h.repair.appActivated(watchHangulIn: h.context)
+        if !alreadyHangul {
+            h.sourceID = InputMethodIntegration.hangulID
+            h.selectHangul(from: InputMethodIntegration.latinID)
+        }
+        h.repair.acknowledged(modeID: InputMethodIntegration.hangulID)
+        h.repair.interaction(isLetter: true)
+        h.repair.acknowledged(modeID: InputMethodIntegration.hangulID)
+        h.repair.acknowledged(modeID: InputMethodIntegration.latinID, keyDelivered: true)
+        for _ in 0..<5 {
+            h.scheduler.advance(by: 0.15)
+            h.repair.interaction(isLetter: true)
+        }
+        #expect(h.presses == 0)
+        h.scheduler.advance(by: 0.31)
+        #expect(h.presses == 2)
+        h.repair.acknowledged(modeID: InputMethodIntegration.hangulID)
+        h.scheduler.advance(by: 1)
+        h.repair.interaction(isLetter: true)
+        h.scheduler.advance(by: 1)
+        #expect(h.presses == 2)
+        #expect(h.outcomes == [.acknowledged, .repaired])
+    }
+
+    @Test func terminalWatchIgnoresNonLettersAndExpires() {
+        let h = RepairHarness()
+        h.repair.appActivated(watchHangulIn: h.context)
+        h.repair.acknowledged(modeID: InputMethodIntegration.hangulID)
+        h.repair.interaction()
+        h.scheduler.advance(by: 6)
+        h.repair.interaction(isLetter: true)
+        h.scheduler.advance(by: 1)
+        #expect(h.presses == 0)
+    }
+
+    @Test func switchingAwayFromHangulBeforeThePauseKeepsTheManualChoice() {
+        let h = RepairHarness()
+        h.repair.appActivated(watchHangulIn: h.context)
+        h.repair.interaction(isLetter: true)
+        h.sourceID = InputMethodIntegration.latinID
+        h.scheduler.advance(by: 1)
+        #expect(h.presses == 0)
+        #expect(h.restored.isEmpty)
+    }
+
+    @Test func windowChangeCancelsTheOldTerminalsKeyCheck() {
+        let h = RepairHarness()
+        h.repair.appActivated(watchHangulIn: h.context)
+        h.repair.interaction(isLetter: true)
+        h.repair.cancelTerminalWatch()
+        h.repair.interaction(isLetter: true)
+        h.scheduler.advance(by: 1)
+        #expect(h.presses == 0)
+    }
+
+    @Test func returningToTheSamePIDDoesNotResumeTheOldRepair() {
+        let h = RepairHarness()
+        h.repair.appActivated(watchHangulIn: h.context)
+        h.repair.interaction(isLetter: true)
+        h.scheduler.advance(by: InputMethodSessionRepair.acknowledgementTimeout)
+        #expect(h.presses == 1)
+        h.context = 202
+        h.repair.appActivated(watchHangulIn: nil)
+        #expect(!h.repair.isRepairing)
+        h.context = 101
+        h.repair.appActivated(watchHangulIn: h.context)
+        h.repair.acknowledged(modeID: InputMethodIntegration.hangulID)
+        h.scheduler.advance(by: 1)
+        #expect(h.presses == 1)
+        #expect(h.restored.isEmpty)
+    }
+
     @Test func acknowledgementWithinTheWindowNeedsNoShortcut() {
         let h = RepairHarness()
         h.selectHangul()

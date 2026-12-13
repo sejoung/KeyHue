@@ -25,6 +25,8 @@ public enum InputMethodIntegration {
     /// Distributed notification from the input method server when a client session is
     /// activated or receives a mode callback. The object is the mode ID only (ADR 0062).
     public static let sessionAcknowledgement = "io.github.sejoung.keyhue.inputmethod.session-acknowledged"
+    /// Distinguish actual delivery from an activation/mode callback. No key data.
+    public static let keyDelivered = "keyDelivered"
 
     /// While both KeyHue modes are integrated, these are only detours on the way to
     /// a KeyHue mode: routed when chosen from one (ADR 0071, 0082).

@@ -43,7 +43,7 @@ public enum KeyHueAppMain {
             var outcome: InputMethodSessionRepair.Outcome?
             repair.onFinished = { outcome = $0 }
             // Registered before selecting: the server answers the selection itself.
-            acknowledgements.start { repair.acknowledged(modeID: $0) }
+            acknowledgements.start { repair.acknowledged(modeID: $0, keyDelivered: $1) }
             let previous = InputSourceController.current()?.id
             guard InputSourceController.selectNative(sourceID: id) else { exit(1) }
             repair.selected(sourceID: id, previousID: previous)

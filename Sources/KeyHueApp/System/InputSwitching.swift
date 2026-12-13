@@ -69,8 +69,8 @@ final class InputSwitching {
             }
             self.router.sourceChanged(to: source)
         }
-        sessionRepair.onRepairStarted = { [weak self] in
-            Log.state.notice("input method session not acknowledged; pressing the previous-source shortcut twice")
+        sessionRepair.onRepairStarted = { [weak self] trigger in
+            Log.state.notice("input method session not acknowledged; pressing the previous-source shortcut twice trigger=\(trigger)")
             if let key = self?.lastKeyTime, ProcessInfo.processInfo.systemUptime - key < 1 {
                 let ago = Int((ProcessInfo.processInfo.systemUptime - key) * 1000)
                 Log.state.notice("[Suspect] reason=repair-while-typing lastKey=\(ago)ms ago")
@@ -84,8 +84,8 @@ final class InputSwitching {
             inputSourceMonitor?.refresh()
         }
         terminalKeyPostServer.start()
-        acknowledgementMonitor.start { [weak self] modeID in
-            self?.sessionRepair.acknowledged(modeID: modeID)
+        acknowledgementMonitor.start { [weak self] modeID, keyDelivered in
+            self?.sessionRepair.acknowledged(modeID: modeID, keyDelivered: keyDelivered)
         }
         autoReset.onWillSwitch = { [weak self] in
             // Source notifications caused by KeyHue aren't manual toggle requests.
@@ -159,6 +159,7 @@ final class InputSwitching {
         autoReset.settingsChanged(from: old, to: new)
         guard old.integrateInputMethod != new.integrateInputMethod || old.routeInputMethodPair != new.routeInputMethodPair
             || old.defaultSourceID != new.defaultSourceID else { return }
+        sessionRepair.cancelTerminalWatch()
         autoReset.cancelPendingWork()
         detoursAreIntegrated = InputMethodIntegration.isIntegrated(new, sources: switcher.availableSources)
         resetRouting()
@@ -166,6 +167,9 @@ final class InputSwitching {
 
     /// 앱별·창별 기억: 현재 활성 앱(창)에서 입력 소스가 바뀔 때마다 기록한다. KeyHue의 라우팅 중에는 하지 않는다.
     func sourceChanged(from old: InputSourceInfo?, to new: InputSourceInfo?, activeBundleID: String?, activeWindow: AnyHashable?) {
+        if old?.id == InputMethodIntegration.hangulID, new?.id != old?.id {
+            sessionRepair.cancelTerminalWatch()
+        }
         if let new, old != new, let burst = switchBursts.record(sourceID: new.id, at: ProcessInfo.processInfo.systemUptime) {
             let start = burst[0].time
             let sequence = burst.map { String(format: "+%.3fs %@", $0.time - start, Self.shortName($0.sourceID)) }
@@ -175,7 +179,14 @@ final class InputSwitching {
         autoReset.sourceChanged(from: old, to: new, activeBundleID: activeBundleID, activeWindow: activeWindow)
     }
 
+    func appActivated(_ app: AppFocusMonitor.ActiveApp) {
+        let watch = app.bundleID == "com.mitchellh.ghostty" && detoursAreIntegrated
+        sessionRepair.appActivated(watchHangulIn: watch ? AnyHashable(app.pid) : nil)
+        resetRouting()
+    }
+
     func windowSwitched(from previous: AnyHashable?, to window: AnyHashable, in bundleID: String?, current: InputSourceInfo?) {
+        sessionRepair.cancelTerminalWatch()
         resetRouting()
         autoReset.windowSwitched(from: previous, to: window, in: bundleID, current: current)
     }
@@ -194,7 +205,11 @@ final class InputSwitching {
     func keyDown(_ key: KeyboardMonitor.KeyDown, current: InputSourceInfo?) {
         lastKeyTime = ProcessInfo.processInfo.systemUptime
         doubleSwitches.interrupt()
-        sessionRepair.interaction()
+        if !key.isAutoRepeat, case .letter = MistypeKeyMap.key(keyCode: key.keyCode, shift: key.shift, otherModifiers: key.otherModifiers) {
+            sessionRepair.interaction(isLetter: true)
+        } else {
+            sessionRepair.interaction()
+        }
         router.interaction(isTyping: !key.otherModifiers)
         // 앱 전환 대기 중이면 단축키 결과를 사용자 선택으로 본다.
         if key.otherModifiers { autoReset.userMayHaveSwitchedSource() }

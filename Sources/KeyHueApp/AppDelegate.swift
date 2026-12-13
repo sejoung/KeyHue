@@ -293,7 +293,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - OS events
 
     private func appActivated(previous: AppFocusMonitor.ActiveApp?, current: AppFocusMonitor.ActiveApp) {
-        switching.resetRouting()
         Log.state.notice("app activated \(current.bundleID ?? "-") (pid \(current.pid))")
         secureInputNotifier.check()
         switching.autoReset.appActivated(
@@ -305,6 +304,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 전환 시점(40 ms 뒤)에 읽는다. 그때는 아래에서 새 앱에 붙어 앞 창을 알고 있다.
             currentWindow: { [weak self] in self?.monitors.focus.currentWindow.map(AnyHashable.init) }
         )
+        // 이전 앱의 입력 소스를 기록한 뒤에만 중단된 세션 복구의 실제 소스를 다시 읽는다.
+        switching.appActivated(current)
         // 전환 예약을 먼저 걸고 나서 무거운 작업(AX 붙기, 창 목록 조회)을 한다. 예약 시간이 이 작업만큼 밀리지 않는다.
         monitors.wrongLanguage.reset()
         resync()

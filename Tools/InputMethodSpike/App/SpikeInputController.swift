@@ -166,7 +166,9 @@ final class SpikeInputController: IMKInputController {
             return false
         }
         apply(actions, to: client)
-        if let id = keyAcknowledgement.key(in: session.mode) { SessionAcknowledgementPoster.post(id) }
+        if let id = keyAcknowledgement.key(in: session.mode) {
+            SessionAcknowledgementPoster.post(id, keyDelivered: true)
+        }
         if previousMode != session.mode {
             SpikeLog.notice("mode synchronized session=\(sessionID) from=\(previousMode.rawValue) to=\(session.mode.rawValue)")
         }
