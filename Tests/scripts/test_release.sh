@@ -207,6 +207,14 @@ test_release_branch_can_be_overridden() {
     assert_contains "$OUT" "'release' 브랜치에서만"
 }
 
+test_release_repos_do_not_share_the_tracked_script() {
+    make_release_repo
+    local first="$PWD/scripts/release.sh"
+    mkdir "$TEST_TMP/other"
+    TEST_TMP="$TEST_TMP/other" make_release_repo
+    [[ ! "$first" -ef scripts/release.sh ]] || fail "두 저장소가 release.sh를 하드 링크로 공유합니다"
+}
+
 test_changes_skip_merge_commits_and_keep_special_characters_literally() {
     make_release_repo
     git_quiet checkout -b feature

@@ -55,7 +55,14 @@ write_executable() {
 }
 
 git_quiet() {
-    git -c user.name=test -c user.email=test@example.com -c init.defaultBranch=main "$@" >/dev/null 2>&1
+    git -c user.name=test -c user.email=test@example.com -c init.defaultBranch=main "$@" >/dev/null
+}
+
+# 다른 테스트가 캐시의 하드 링크를 만들거나 지우면 ctime이 바뀌어 git merge가
+# 'stash failed'로 중단될 수 있다. Git이 추적할 파일은 저장소마다 따로 복사한다.
+copy_tracked_script() {
+    mkdir -p scripts
+    install -m 755 "$REPO_ROOT/scripts/$1" "scripts/$1"
 }
 
 # 원격(bare) + 작업 저장소. VERSION과 scripts/release.sh를 가진 최소 저장소를 만든다.
@@ -65,9 +72,7 @@ make_release_repo() {
     git_quiet init "$TEST_TMP/work"
     cd "$TEST_TMP/work" || exit 1
     git_quiet checkout -b main
-    mkdir -p scripts
-    cp "$REPO_ROOT/scripts/release.sh" scripts/
-    make_executable scripts/release.sh
+    copy_tracked_script release.sh
     echo "$version" > VERSION
     echo "readme" > README.md
     git_quiet add -A
